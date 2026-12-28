@@ -1,18 +1,21 @@
 import sys, os
-from PySide6.QtWidgets import QApplication, QMainWindow, QWidget, \
-                            QPushButton, QLabel, QPlainTextEdit, QVBoxLayout, QFileDialog, QMessageBox
-from PySide6.QtCore import Qt, QSize                          
+from PySide6.QtWidgets import QApplication, QMainWindow, QWidget, QPlainTextEdit, QVBoxLayout, QFileDialog, QMessageBox
+from PySide6.QtCore import QIODevice, QSaveFile                          
 from PySide6.QtGui import QFontDatabase, QIcon, QKeySequence, QAction
 from PySide6.QtPrintSupport import QPrintDialog
+
+
+BASE= os.path.dirname(os.path.abspath(__file__))
 
 class AppDemo(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowIcon(QIcon('./icons/notepad.ico'))
+        self.setWindowIcon(QIcon(os.path.join(BASE, "icons/notepad.ico")))
         self.screen_width, self.screen_height = self.geometry().width(), self.geometry().height()
         self.resize(self.screen_width * 2, self.screen_height * 2)
         self.filterTypes = 'Text Document (*.txt);; Python (*.py);; Markdown (*.md)'
         self.path = None
+        self.newline = os.linesep
         fixedFont = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         fixedFont.setPointSize(12)
         mainLayout = QVBoxLayout()
@@ -37,7 +40,7 @@ class AppDemo(QMainWindow):
         """
         open, save, saveAs
         """
-        open_file_action = QAction(QIcon('./icons/open.ico'), 'Open File', self)
+        open_file_action = QAction(QIcon(os.path.join(BASE, "icons/open.ico")), 'Open File', self)
         open_file_action.setStatusTip('Open file')
         open_file_action.setShortcut(QKeySequence.StandardKey.Open)
         open_file_action.triggered.connect(self.file_open) #TODO
@@ -94,77 +97,96 @@ class AppDemo(QMainWindow):
         # add separator
         edit_menu.addSeparator()
         # wrap text
-        wrap_text_action = self.create_action(self, './icons/wrap_text.ico', 'Wrap Text', 'Wrap text', self.toggle_wrap_text)
+        wrap_text_action = self.create_action(self, './icons/wrap-text.ico', 'Wrap Text', 'Wrap text', self.toggle_wrap_text)
         wrap_text_action.setShortcut('Ctrl+Shift+W')
         edit_menu.addAction(wrap_text_action)
         self.update_title()
 
     def toggle_wrap_text(self):
-        self.editor.setLineWrapMode(not self.editor.lineWrapMode())
+        mode = QPlainTextEdit.LineWrapMode
+        wrapped = self.editor.lineWrapMode() == mode.WidgetWidth
+        self.editor.setLineWrapMode(mode.NoWrap if wrapped else mode.WidgetWidth)
 
     def clear_content(self):
-        self.editor.setPlainText('')
+        self.editor.selectAll()
+        self.editor.textCursor().removeSelectedText()
 
     def file_open(self):
+        if not self.maybe_save():
+            return 
         path, _ = QFileDialog.getOpenFileName(
-            parent=self,
-            filter=self.filterTypes
+            parent = self, 
+            filter  = self.filterTypes
         )
 
-        if path:
-            try:    
-                with open(path, 'r') as f:
-                    text = f.read()
-                    f.close()
-            except Exception as e:
+        if path : 
+            try : 
+                with open(path, "r", encoding="utf-8") as f:
+                    text = f.read()                    
+                    newlines = f.newlines
+            except Exception as e: 
                 self.dialog_message(str(e))
-            else:
-                self.path = path
+            else : 
+                self.path = path 
+                self.newline = newlines if isinstance(newlines, str) else os.linesep
                 self.editor.setPlainText(text)
                 self.update_title()
-
+    
     def file_save(self):
-        if self.path is None:
-            self.file_saveAs()
-        else:
-            try:
-                text = self.editor.toPlainText()
-                with open(self.path, 'w') as f:
-                    f.write(text)
-                    f.close()
-            except Exception as e:  
-                self.dialog_message(str(e))
+        if self.path is None: 
+            return self.file_saveAs()
+        return self.write_file(self.path)
+
 
     def file_saveAs(self):
         path, _ = QFileDialog.getSaveFileName(
-            self,
-            'Save file as',
-            '',
+            self, 
+            "Save File as",
+            "",
             self.filterTypes
-        )                               
+        )
+        if not path or not self.write_file(path):
+            return False 
+        self.path = path 
+        self.update_title() 
+        return True
 
-        text = self.editor.toPlainText()
+    def write_file(self, path):
+        data = self.editor.toPlainText().replace("\n",self.newline).encode("utf-8")
+        f = QSaveFile(path)
+        if(f.open(QIODevice.OpenModeFlag.WriteOnly)
+           and f.write(data) == len(data) and f.commit()):
+            self.editor.document().setModified(False)
+            return True 
+        self.dialog_message(f.errorString())
+        return False 
 
-        if not path:
-            return
-        else:
-            try:
-                with open(path, 'w') as f:
-                    f.write(text)
-                    f.close()
-            except Exception as e:
-                self.dialog_message(str(e))
-            else:
-                self.path = path
-                self.update_title()
 
+    def maybe_save(self):
+        if not self.editor.document().isModified():
+            return True 
+        button  = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self, "NotepadX","Save Changes?",
+            button.Save | button.Discard | button.Cancel
+        )
+        if answer == button.Save: 
+            return self.file_save()
+        return answer == button.Discard
+
+    def closeEvent(self, event):
+        if self.maybe_save():
+            event.accept()
+        else: 
+            event.ignore()
+  
     def print_file(self):
         printDialog = QPrintDialog()
         if printDialog.exec():
             self.editor.print_(printDialog.printer())
 
     def update_title(self):
-        self.setWindowTitle('{0} - NotepadX'.format(os.path.basename(self.path) if self.path else 'Unittled'))
+        self.setWindowTitle('{0} - NotepadX'.format(os.path.basename(self.path) if self.path else 'Untitled'))
 
     def dialog_message(self, message):
         dlg = QMessageBox(self)
@@ -173,12 +195,13 @@ class AppDemo(QMainWindow):
         dlg.show()
 
     def create_action(self, parent, icon_path, action_name, set_status_tip, triggered_method)   :
-        action = QAction(QIcon(icon_path), action_name, parent)
+        action = QAction(QIcon(os.path.join(BASE, icon_path)), action_name, parent)
         action.setStatusTip(set_status_tip)
         action.triggered.connect(triggered_method)
         return action
 
-app = QApplication(sys.argv)
-notepad = AppDemo()
-notepad.show()
-sys.exit(app.exec())
+if __name__ =="__main__":
+    app = QApplication(sys.argv)
+    notepad = AppDemo()
+    notepad.show()
+    sys.exit(app.exec())
