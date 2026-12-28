@@ -2,14 +2,28 @@
 
 A small desktop text editor written in Python with PySide6 (the official Python library for the Qt GUI toolkit).
 
+## Screenshots
+
+![Editing a text file](screenshots/editor.png)
+
+![File menu](screenshots/file-menu.png)
+
+![Edit menu](screenshots/edit-menu.png)
+
+![Unsaved changes prompt](screenshots/save-prompt.png)
+
 ## Run it
 
 ```bash
-pip install PySide6
+pip install -r requirements.txt
 python app.py
 ```
 
-Run it from the project folder. The icons are loaded from `./icons/`, relative to where you start the app.
+## Test it
+
+```bash
+python -m unittest -v test_app
+```
 
 ## Features
 
@@ -28,10 +42,10 @@ Run it from the project folder. The icons are loaded from `./icons/`, relative t
 |---|---|---|
 | Undo | Ctrl+Z | Reverts the last edit |
 | Redo | Ctrl+Y | Applies it again |
-| Clear | none | Empties the editor |
+| Clear | none | Empties the editor. Can be undone |
 | Cut / Copy / Paste | Ctrl+X / C / V | Clipboard actions |
 | Select All | Ctrl+A | Selects all text |
-| Wrap Text | Ctrl+Shift+W | Meant to turn line wrapping on and off |
+| Wrap Text | Ctrl+Shift+W | Turns line wrapping on and off |
 
 Shortcuts shown are the Windows defaults.
 
@@ -41,21 +55,19 @@ Shortcuts shown are the Windows defaults.
 - The title bar shows the current file name.
 - The status bar shows a short tip when you hover over a menu item.
 - Errors when opening or saving appear in a message box.
+- Asks to save unsaved changes before you close the app or open another file.
 
-## Known problems
+### Files
 
-These are present in the current `app.py`. See [FIXES.md](FIXES.md) for the fixes.
-
-- A failed save can leave the file empty.
-- Closing the app or opening another file drops unsaved changes without asking.
-- Wrap Text raises an error and does nothing.
-- UTF-8 files show garbled characters on Windows.
-- Clear cannot be undone.
+- Files are read and saved as UTF-8. A file in another encoding may show an error instead of opening.
+- Saving keeps the file's line endings. A file with mixed endings gets the system default.
+- A failed save leaves the old file untouched.
 
 ## Project layout
 
 ```
-app.py    the whole application
-icons/    menu and window icons
-docs/     this documentation
+app.py              the whole application
+icons/              menu and window icons
+test_app.py         tests
+requirements.txt    dependencies
 ```
